@@ -10,13 +10,25 @@
 </head>
 <body class="phone">
 <main class="app">
-  <section class="pv">
+  <section class="pv" id="pv">
     <video id="preview" autoplay muted playsinline></video>
     <span class="ph" id="ph">The camera preview appears here</span>
-    <div class="status"><span class="dot" id="dot" data-state="idle"></span><span id="status">Not started</span></div>
+
+    <div class="hud">
+      <div class="status"><span class="dot" id="dot" data-state="idle"></span><span id="status">Not started</span></div>
+      <button id="soundBtn" class="icon-btn" type="button" aria-pressed="true" aria-label="Scan sound on" title="Scan sound on">
+        <svg class="ico-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4H4z" fill="currentColor" stroke="none"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>
+        <svg class="ico-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4H4z" fill="currentColor" stroke="none"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
+      </button>
+    </div>
   </section>
 
   <section class="ctl">
+    <div class="lastscan flash-surface" id="lastScan">
+      <div class="lastscan-head"><span class="lastscan-label">Last scan</span><span class="chip-fmt" id="lastFmt" hidden></span></div>
+      <div class="lastscan-text idle" id="lastText">Nothing scanned yet</div>
+    </div>
+
     <div class="zoomrow">
       <label for="zoom"><span>Field of view / zoom</span> <b id="zoomVal">1.0×</b></label>
       <input type="range" id="zoom" min="1" max="4" step="0.1" value="1">

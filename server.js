@@ -173,6 +173,15 @@ async function loadCert(ips) {
       let m;
       try { m = JSON.parse(raw); } catch { return; }
 
+      // A viewer tells one phone "that scan worked" so the phone can beep and light up
+      if (m.type === 'scan') {
+        const target = clients.get(String(m.to));
+        if (ws.role === 'viewer' && target && target.role === 'phone') {
+          send(target, { type: 'scan', from: ws.id, format: String(m.format || '').slice(0, 40), text: String(m.text || '').slice(0, 200) });
+        }
+        return;
+      }
+
       if (m.type === 'clipboard') {
         const ok = ws.role === 'viewer' && ws.isLocal && typeof m.text === 'string' && m.text.length > 0 && m.text.length <= 500000;
         if (!ok) return send(ws, { type: 'clipboard-result', id: m.id, ok: false, error: 'not allowed from this connection' });

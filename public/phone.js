@@ -1,6 +1,8 @@
 const $ = (id) => document.getElementById(id);
 const video = $('preview'), startBtn = $('start'), camSel = $('cam'), resSel = $('res');
 const torchBtn = $('torch'), stat = $('status'), dot = $('dot'), ph = $('ph'), modeSel = $('mode');
+const soundBtn = $('soundBtn'), pvEl = $('pv');
+const lastScanEl = $('lastScan'), lastFmt = $('lastFmt'), lastText = $('lastText');
 const zoomEl = $('zoom'), zoomVal = $('zoomVal'), zoomNote = $('zoomNote');
 let hwZoom = false, digitalZoom = 1;
 
@@ -55,6 +57,75 @@ function refresh() {
   else if (n) setStatus(`Sending via WebRTC · ${n} viewer(s)`, 'live');
   else setStatus('Establishing WebRTC connection…', 'wait');
 }
+
+/* ---------- Scan feedback: sound + light ---------- */
+// The viewer decodes the video and tells this phone when a code was read (and which one).
+const SOUND_KEY = 'qrbridge.scanSound';
+let soundOn = true;   // on by default; the choice is remembered on this phone
+try { soundOn = localStorage.getItem(SOUND_KEY) !== 'off'; } catch {}
+let audioCtx = null;
+
+// Re-trigger a CSS animation that is driven by adding a class
+function restartClass(el, cls) {
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+}
+
+function updateSoundBtn() {
+  const label = soundOn ? 'Scan sound on' : 'Scan sound off';
+  soundBtn.setAttribute('aria-pressed', String(soundOn));
+  soundBtn.setAttribute('aria-label', label);
+  soundBtn.title = label;
+}
+
+// Browsers only allow audio after a tap, so the context is unlocked by the first touch / the Start button
+function ensureAudio() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') return audioCtx.resume().catch(() => {});
+  } catch {}
+  return Promise.resolve();
+}
+
+function tone(freq, start, dur) {
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = 'sine';
+  o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, start);
+  g.gain.linearRampToValueAtTime(0.2, start + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start(start); o.stop(start + dur + 0.02);
+}
+function beep() {
+  if (!soundOn || !audioCtx || audioCtx.state !== 'running') return;
+  const t = audioCtx.currentTime;
+  tone(988, t, 0.07);          // two quick rising notes: a friendly "got it"
+  tone(1319, t + 0.075, 0.1);
+}
+
+function onScan(msg = {}) {
+  // the "Last scan" card is the flash zone: it lights up green and fades out in about a second
+  lastFmt.textContent = msg.format || '';
+  lastFmt.hidden = !msg.format;
+  lastText.textContent = msg.text || 'Code read';
+  lastText.title = msg.text || '';
+  lastText.classList.remove('idle');
+  lastScanEl.classList.add('has');
+  restartClass(lastScanEl, 'fresh');
+  restartClass(pvEl, 'hit');      // green rim around the preview
+  beep();
+}
+
+soundBtn.onclick = () => {
+  soundOn = !soundOn;
+  try { localStorage.setItem(SOUND_KEY, soundOn ? 'on' : 'off'); } catch {}
+  updateSoundBtn();
+  if (soundOn) ensureAudio().then(beep);   // a short preview of the sound
+};
+updateSoundBtn();
+['pointerdown', 'touchstart', 'keydown'].forEach((ev) => document.addEventListener(ev, ensureAudio, { passive: true }));
 
 /* ---------- Camera ---------- */
 async function openCamera() {
@@ -202,6 +273,8 @@ function connect() {
     } else if (m.type === 'peer-left') {
       viewers.delete(m.id);
       closePc(m.id); refresh();
+    } else if (m.type === 'scan') {
+      onScan(m);
     } else if (m.type === 'answer') {
       await onAnswer(m.from, m.sdp);
     } else if (m.type === 'candidate') {
@@ -259,7 +332,7 @@ function stop() {
   setStatus('Not started', 'idle');
 }
 
-startBtn.onclick = () => (wantRun ? stop() : start());
+startBtn.onclick = () => { ensureAudio(); return wantRun ? stop() : start(); };
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState === 'visible' && wantRun && !wakeLock) {
     try { wakeLock = await navigator.wakeLock.request('screen'); } catch {}

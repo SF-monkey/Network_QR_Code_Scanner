@@ -249,7 +249,17 @@ function onCode(t, item) {
   t.seen.set(key, now);
   if (prev && now - prev < 2500) return;
   for (const [k, ts] of t.seen) if (now - ts > 10000) t.seen.delete(k);
-  addResult(t.name(), item.text, labelOf(item.format, item.text));
+  const label = labelOf(item.format, item.text);
+  addResult(t.name(), item.text, label);
+  restartClass(t.el, 'hit');
+  send({ type: 'scan', to: t.id, format: label, text: item.text });   // phone plays its own sound and flashes its "last scan" card
+}
+
+// Re-trigger a CSS animation that is driven by adding a class
+function restartClass(el, cls) {
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
 }
 
 function actionButtons(text) {
@@ -277,12 +287,14 @@ function setLatest(source, text, timeStr, fmt) {
   box.textContent = text;
   box.classList.remove('idle');
   box.style.fontSize = text.length > 120 ? '15px' : text.length > 48 ? '20px' : '30px';
-  $('latestMeta').textContent = `${timeStr} · ${fmt} · ${source}`;
+  $('latestMeta').textContent = `${timeStr} · ${source}`;
+  const chip = $('latestFmt');
+  chip.textContent = fmt;
+  chip.hidden = false;
   $('latestActs').replaceChildren(...actionButtons(text));
   const sec = $('latest');
-  sec.classList.remove('fresh');
-  void sec.offsetWidth;          // restart the flash animation
-  sec.classList.add('fresh');
+  sec.classList.add('has');      // green accent bar + green result text
+  restartClass(sec, 'fresh');
 }
 
 function addResult(source, text, fmt) {
@@ -324,7 +336,8 @@ function resetLatest() {
   box.style.fontSize = '';
   $('latestMeta').textContent = '';
   $('latestActs').replaceChildren();
-  $('latest').classList.remove('fresh');
+  $('latest').classList.remove('fresh', 'has');
+  $('latestFmt').hidden = true;
   showCopyMode();
 }
 $('clear').onclick = () => {
@@ -359,12 +372,21 @@ function ensureAudio() {
 soundEl.onchange = () => { if (soundEl.checked) ensureAudio(); updateSoundHint(); };
 ensureAudio();   // works straight away if the browser already allows autoplay audio
 
+function tone(freq, start, dur) {
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = 'sine';
+  o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, start);
+  g.gain.linearRampToValueAtTime(0.16, start + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start(start); o.stop(start + dur + 0.02);
+}
 function beep() {
   if (!soundEl.checked || !audioCtx || audioCtx.state !== 'running') return;
-  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-  o.frequency.value = 1200; g.gain.value = 0.12;
-  o.connect(g); g.connect(audioCtx.destination);
-  o.start(); o.stop(audioCtx.currentTime + 0.09);
+  const t = audioCtx.currentTime;
+  tone(988, t, 0.07);          // two quick rising notes: a friendly "got it"
+  tone(1319, t + 0.075, 0.1);
 }
 
 /* ---------- Video tiles ---------- */
@@ -379,11 +401,11 @@ function ensureTile(id) {
     '<figcaption><span class="name"></span><span class="state">Connecting</span><span class="res"></span></figcaption><p class="dbg"></p>';
   grid.append(el);
   t = {
-    el, pc: null, queue: [], last: null, hit: null,
+    id, el, pc: null, queue: [], last: null, hit: null,
     video: el.querySelector('video'),
     frameEl: el.querySelector('.frame'),
     wsCanvas: el.querySelector('.wsview'),
-    overlay: el.querySelector('canvas'),
+    overlay: el.querySelector('.overlay'),
     stateEl: el.querySelector('.state'),
     resEl: el.querySelector('.res'),
     dbg: el.querySelector('.dbg'),

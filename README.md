@@ -27,5 +27,8 @@ To use another port: `PORT=9443 ./start.sh` (macOS/Linux) or `set PORT=9443 && s
    (the **Phone QR** button brings it back after a phone has connected).
 2. Scan that QR code with the phone camera (same Wi-Fi) and tap **Start sending**.
 3. Accept the certificate warning once on each device (the certificate is self-signed).
+4. Every successful scan lights up the **Latest result** panel on the viewer (a green flash that fades out in about a
+   second); the phone flashes its **Last scan** card and plays a short chime (speaker button on the phone; the
+   choice is remembered).
 
 Run in the foreground instead (Ctrl+C to quit): `npm start`.
